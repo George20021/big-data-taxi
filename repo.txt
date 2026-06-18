@@ -1,0 +1,86 @@
+NYC Taxi Trips
+Εξαμηνιαία Εργασία, Συστήματα Διαχείρισης Μεγάλου Όγκου Δεδομένων
+Παπαδόπουλος Γεώργιος, ΑΜ 2121060
+Repo: https://github.com/George20021/big-data-taxi
+
+Personalization:
+h = 12, L = 4, d = 11, K = 17
+pickup_hours = [12, 13, 14, 15]
+pickup_days = [11, 12, 13]
+
+Environment:
+macOS, Spark 3.5.8, Java 11, Hadoop 3.4.1, Python 3.11 (pyspark 3.5.8)
+HDFS: hdfs://hdfs-namenode.default.svc.cluster.local:9000
+spark.sql.session.timeZone = America/New_York
+
+Data (HDFS):
+/data/yellow_tripdata_2024.csv
+/data/yellow_tripdata_2015.csv
+/data/taxi_zone_lookup.csv
+
+Parquet:
+/user/georgpapadopoulos/data/parquet_v2/yellow_2024_fixed
+/user/georgpapadopoulos/data/parquet_v2/yellow_2015
+/user/georgpapadopoulos/data/parquet_v2/taxi_zone_lookup
+
+Files:
+common.py
+q0_csv_to_parquet.py
+q1_rdd.py, q1_df.py, q1_sql.py
+q2_rdd.py, q2_df.py, q2_sql.py
+q3_df.py, q3_sql.py
+q4_sql.py
+q5_df.py
+q6_df.py
+q1b_optimizer.py
+explain_pruning.py
+
+Setup:
+source ~/bigdata-env.sh
+cd src
+NN=hdfs://hdfs-namenode.default.svc.cluster.local:9000
+DATA=$NN/data
+PQ=$NN/user/georgpapadopoulos/data/parquet_v2
+
+Cluster: spark-submit without --master. Local: --master 'local[*]'.
+
+Parquet:
+spark-submit --py-files common.py q0_csv_to_parquet.py --dataset zone --input $DATA/taxi_zone_lookup.csv --output $PQ/taxi_zone_lookup
+spark-submit --py-files common.py q0_csv_to_parquet.py --dataset 2015 --input $DATA/yellow_tripdata_2015.csv --output $PQ/yellow_2015
+spark-submit --py-files common.py q0_csv_to_parquet.py --dataset 2024 --input $DATA/yellow_tripdata_2024.csv --output $PQ/yellow_2024_fixed
+
+Q1:
+spark-submit --py-files common.py q1_rdd.py --input $DATA/yellow_tripdata_2015.csv
+spark-submit --py-files common.py q1_sql.py --input $DATA/yellow_tripdata_2015.csv --format csv
+spark-submit --py-files common.py q1_sql.py --input $PQ/yellow_2015 --format parquet
+spark-submit --py-files common.py q1_df.py --input $PQ/yellow_2015 --format parquet
+spark-submit --py-files common.py q1_df.py --input $PQ/yellow_2015 --format parquet --udf
+
+Q2:
+spark-submit --py-files common.py q2_rdd.py --input $DATA/yellow_tripdata_2015.csv
+spark-submit --py-files common.py q2_df.py --input $PQ/yellow_2015 --format parquet
+spark-submit --py-files common.py q2_sql.py --input $PQ/yellow_2015 --format parquet
+
+Q3:
+spark-submit --py-files common.py q3_df.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --py-files common.py q3_sql.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --py-files common.py q3_sql.py --trips $DATA/yellow_tripdata_2024.csv --format csv --zones $DATA/taxi_zone_lookup.csv --zone-format csv
+
+Q4:
+spark-submit --py-files common.py q4_sql.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --py-files common.py q4_sql.py --trips $DATA/yellow_tripdata_2024.csv --format csv --zones $DATA/taxi_zone_lookup.csv --zone-format csv
+
+Q5:
+spark-submit --py-files common.py q5_df.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --py-files common.py q5_df.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet --no-broadcast --aqe-off
+
+Q6 (scaling):
+export PYSPARK_PYTHON=~/projects/ogkoy/.venv/bin/python
+spark-submit --master 'local-cluster[2,4,8192]' --deploy-mode client --py-files common.py q6_df.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --master 'local-cluster[4,2,4096]' --deploy-mode client --py-files common.py q6_df.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --master 'local-cluster[8,1,2048]' --deploy-mode client --py-files common.py q6_df.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+
+1B:
+spark-submit --py-files common.py q1b_optimizer.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet
+spark-submit --py-files common.py q1b_optimizer.py --trips $PQ/yellow_2024_fixed --format parquet --zones $PQ/taxi_zone_lookup --zone-format parquet --no-broadcast --aqe-off
+spark-submit --py-files common.py explain_pruning.py --trips $PQ/yellow_2024_fixed
